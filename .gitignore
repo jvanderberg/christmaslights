@@ -15,3 +15,10 @@
 # 3D mapper build & intermediate debug frames
 mapper/extract_2d
 mapper/out/IMG_*.jpg
+
+# Web app build artifacts
+web/node_modules
+web/dist
+web/wasm/target
+web/synth_samples
+web/synth_samples_rgb
