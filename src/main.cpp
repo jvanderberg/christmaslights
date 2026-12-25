@@ -2,13 +2,14 @@
 #include <EEPROM.h>
 
 // Hardware configuration
-#define NUM_LEDS 300
+#define NUM_LEDS 450
 #define DATA_PIN 2
 #define BUTTON_PIN 4
 #define OFF_PIN 5
 #define POT_BRIGHTNESS A0
 #define POT_COLOR1 A1
 #define POT_COLOR2 A2
+#define XMAS_PHASE_MS 30000ul
 
 //#define DEBUG 1
 
@@ -20,18 +21,19 @@ int pattern = 0;
 int lastPattern = 0;
 int buttonState = -1;
 int off = 0;
-double pot1 = 255.0;
-double pot2 = 255.0;
-double pot3 = 255.0;
-double lastPot2 = 255.0;
-double lastPot3 = 255.0;
+uint8_t pot1 = 255;
+uint8_t pot2 = 255;
+uint8_t pot3 = 255;
+uint8_t lastPot2 = 255;
+uint8_t lastPot3 = 255;
+int lastBrightness = -1;
 boolean color_changed = false;
 
 // Color palette for random patterns
 Color randomPalette[] = {Color(255, 0, 0), Color(200, 150, 0), Color(0, 255, 0), Color(255, 0, 255), Color(0, 255, 255)};
 
 // Forward declarations
-void debug(const String &s);
+void debug(const char *s);
 void debug(long l);
 void debug(int i);
 void debug(double d);
@@ -56,7 +58,7 @@ bool checkInput() {
     read_pots();
 
     // Detect pot changes
-    if (abs(pot2 - lastPot2) > 10 || abs(pot3 - lastPot3) > 10) {
+    if (abs((int)pot2 - (int)lastPot2) > 10 || abs((int)pot3 - (int)lastPot3) > 10) {
         color_changed = true;
     }
 
@@ -71,7 +73,7 @@ bool checkInput() {
     if (buttonState > -1 && value != buttonState) {
         buttonState = value;
         pattern = ((pattern + 1) % 22);
-        Serial.println("Command:");
+        Serial.println(F("Command:"));
         Serial.println(pattern);
         lastPot2 = pot2;
         lastPot3 = pot3;
@@ -109,27 +111,28 @@ void setup() {
 }
 
 // === Pot Reading ===
+uint8_t smoothPot(uint8_t current, uint8_t target) {
+    int diff = (int)target - (int)current;
+    if (diff > 0) return current + ((diff + 3) >> 2);
+    if (diff < 0) return current - (((-diff) + 3) >> 2);
+    return current;
+}
+
 void read_pots() {
-    double newpot1 = ((double)analogRead(POT_BRIGHTNESS) / 1024.0) * 255;
-    pot1 = (int)(0.25 * newpot1 + 0.75 * pot1);
-    double newpot2 = ((double)analogRead(POT_COLOR1) / 1024.0) * 255;
-    pot2 = (int)(0.25 * newpot2 + 0.75 * pot2);
-    double newpot3 = ((double)analogRead(POT_COLOR2) / 1024.0) * 255;
-    pot3 = (int)(0.25 * newpot3 + 0.75 * pot3);
+    pot1 = smoothPot(pot1, analogRead(POT_BRIGHTNESS) >> 2);
+    pot2 = smoothPot(pot2, analogRead(POT_COLOR1) >> 2);
+    pot3 = smoothPot(pot3, analogRead(POT_COLOR2) >> 2);
 }
 
 // === Brightness Control ===
 void setBrightness() {
     debug(off);
-    if (off == 1) {
-        debug("Turning off");
-        animator.setBrightness(0);
-    } else {
-        debug("Setting pot1");
-        debug(pot1);
-        animator.setBrightness(pot1);
+    uint8_t target = (off == 1) ? 0 : pot1;
+    if (target != lastBrightness) {
+        lastBrightness = target;
+        animator.setBrightness(target);
+        animator.show();
     }
-    animator.show();
 }
 
 // === Application-Specific Pattern Functions ===
@@ -199,7 +202,7 @@ void chaseUserSet() {
     while (true) {
         ColorHSV one(pot3, 255, 255);
         ColorHSV two(pot2, 255, 255);
-        offset++;
+        offset = (offset + 1) % 20;
         for (int i = 0; i < NUM_LEDS; i++) {
             int mod = (i + offset) % 20;  // segment length 10
             leds[i] = hsvToRgb((mod < 10) ? one : two);
@@ -264,18 +267,18 @@ void running_chase_adjustable(ColorHSV baseColor) {
 
 void xmas() {
     // Red/Green chase
-    if (animator.chase(10, Color(255, 0, 0), Color(0, 255, 0), 100)) return;
+    if (animator.chase(10, Color(255, 0, 0), Color(0, 255, 0), XMAS_PHASE_MS, 100)) return;
     // Red/White chase
-    if (animator.chase(10, Color(255, 0, 0), Color(200, 200, 200), 100)) return;
+    if (animator.chase(10, Color(255, 0, 0), Color(200, 200, 200), XMAS_PHASE_MS, 100)) return;
     // Blue/White alternating
-    if (animator.alternate(Color(0, 0, 255), Color(200, 200, 200), 1000)) return;
+    if (animator.alternate(Color(0, 0, 255), Color(200, 200, 200), XMAS_PHASE_MS, 1000)) return;
     // Random colors
     animator.randomFill(randomPalette, 5);
-    animator.delayAndCheck(2000);
+    animator.delayAndCheck(XMAS_PHASE_MS);
 }
 
 // === Debug Functions ===
-void debug(const String &s) {
+void debug(const char *s) {
 #ifdef DEBUG
     Serial.println(s);
 #endif

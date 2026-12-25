@@ -80,9 +80,9 @@ public:
     }
 
     // Returns true if aborted
-    bool delayAndCheck(int ms) {
+    bool delayAndCheck(long ms) {
         while (ms > 0) {
-            int chunk = min(ms, 50);
+            long chunk = min((long)50, ms);
             delay(chunk);
             ms -= chunk;
             if (_checkAbort()) return true;
@@ -141,21 +141,24 @@ public:
         show();
     }
 
-    // === Animations (loop until aborted) ===
+    // === Animations (loop until aborted or timeout) ===
 
     // Moving stripes pattern
-    // Returns true if aborted
-    bool chase(int segmentLen, CRGB one, CRGB two, int frameDelayMs = 50) {
+    // If timeMs is 0, runs until aborted. Returns true if aborted.
+    bool chase(int segmentLen, CRGB one, CRGB two, unsigned long timeMs = 0, int frameDelayMs = 50) {
+        int period = 2 * segmentLen;
         int offset = 0;
-        while (true) {
-            offset++;
+        unsigned long startMs = millis();
+        while (timeMs == 0 || (millis() - startMs) < timeMs) {
+            offset = (offset + 1) % period;
             for (int i = 0; i < _numLeds; i++) {
-                int mod = (i + offset) % (2 * segmentLen);
+                int mod = (i + offset) % period;
                 _leds[i] = (mod < segmentLen) ? one : two;
             }
             show();
             if (delayAndCheck(frameDelayMs)) return true;
         }
+        return false;
     }
 
     // Sparkles that fade toward background color
@@ -228,16 +231,19 @@ public:
     }
 
     // Alternating pattern that flips periodically
-    // Returns true if aborted
-    bool alternate(CRGB one, CRGB two, int switchDelayMs = 1000) {
-        while (true) {
+    // If timeMs is 0, runs until aborted. Returns true if aborted.
+    bool alternate(CRGB one, CRGB two, unsigned long timeMs = 0, int switchDelayMs = 1000) {
+        unsigned long startMs = millis();
+        while (timeMs == 0 || (millis() - startMs) < timeMs) {
             everyOther(one, two);
             show();
             if (delayAndCheck(switchDelayMs)) return true;
+            if (timeMs != 0 && (millis() - startMs) >= timeMs) break;
             everyOther(two, one);
             show();
             if (delayAndCheck(switchDelayMs)) return true;
         }
+        return false;
     }
 
     // === HSV-aware animations ===

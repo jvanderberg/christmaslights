@@ -11,3 +11,7 @@
 ._*
 .Spotlight-V100
 .Trashes
+
+# 3D mapper build & intermediate debug frames
+mapper/extract_2d
+mapper/out/IMG_*.jpg
