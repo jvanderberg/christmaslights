@@ -12,11 +12,13 @@ import {
   buildMoonLightLayoutHeader,
   buildRawJson,
   buildWled2DCylindricalLedmap,
+  buildXLights3DModel,
   downloadTextFile,
+  type XLightsExportOptions,
 } from '../lib/exporters';
 import type { ShowSceneId } from '../types';
 
-type ShowTarget = 'fastled' | 'moonlight' | 'wled_ddp' | 'wled_2d_map';
+type ShowTarget = 'fastled' | 'xlights' | 'moonlight' | 'wled_ddp' | 'wled_2d_map';
 
 export function SequencesTab() {
   const result = useMapperStore((s) => s.result);
@@ -45,6 +47,10 @@ export function SequencesTab() {
   const [mapWidth, setMapWidth] = useState(36);
   const [mapHeight, setMapHeight] = useState(24);
   const [mlExtent, setMlExtent] = useState<64 | 128 | 255>(255);
+  const [xlName, setXlName] = useState('TreeMap 3D');
+  const [xlHeight, setXlHeight] = useState<60 | 100 | 150>(100);
+  const [xlStringType, setXlStringType] =
+    useState<NonNullable<XLightsExportOptions['stringType']>>('RGB Nodes');
   const [copied, setCopied] = useState(false);
 
   const toggleScene = (id: ShowSceneId) => {
@@ -71,13 +77,24 @@ export function SequencesTab() {
   const code = useMemo(() => {
     if (target === 'fastled') return buildFastLedShowSketch(result, opts);
     if (target === 'wled_ddp') return buildWledDdpShowScript(result, opts);
+    if (target === 'xlights') {
+      if (result && result.ok) {
+        return buildXLights3DModel(result, {
+          modelName: xlName,
+          gridHeight: xlHeight,
+          stringType: xlStringType,
+          floorCutoff,
+        });
+      }
+      return `<!-- Run Map 3D on your calibration clips first to generate an xLights 3D .xmodel file. -->`;
+    }
     if (target === 'moonlight') {
       if (result && result.ok) return buildMoonLightLayoutHeader(result, floorCutoff, mlExtent);
       return `// Run Map 3D on your calibration clips first to generate a MoonModules / MoonLight 3D Layout header.`;
     }
     if (result && result.ok) return buildWled2DCylindricalLedmap(result, floorCutoff, mapWidth, mapHeight);
     return `// Run Map 3D on your calibration clips first to generate a WLED 2D cylindrical ledmap.json.`;
-  }, [target, result, opts, floorCutoff, mapWidth, mapHeight, mlExtent]);
+  }, [target, result, opts, floorCutoff, mapWidth, mapHeight, mlExtent, xlName, xlHeight, xlStringType]);
 
   const handleCopy = () => {
     void navigator.clipboard.writeText(code).then(() => {
@@ -89,6 +106,9 @@ export function SequencesTab() {
   const handleDownload = () => {
     if (target === 'fastled') {
       downloadTextFile('tree_show_3d.ino', code, 'text/plain');
+    } else if (target === 'xlights') {
+      const slug = (xlName.trim() || 'treemap_3d').toLowerCase().replace(/[^a-z0-9]+/g, '_');
+      downloadTextFile(`${slug}.xmodel`, code, 'application/xml');
     } else if (target === 'moonlight') {
       downloadTextFile('TreeMap3DLayout.h', code, 'text/plain');
     } else if (target === 'wled_ddp') {
@@ -113,7 +133,83 @@ export function SequencesTab() {
     <div className="tab-page">
       <div className="seq-layout">
         <section className="tab-card seq-config">
-          {target === 'moonlight' ? (
+          {target === 'xlights' ? (
+            <>
+              <div className="tab-card-head">
+                <span className="guide-label">XLIGHTS 3D CUSTOM MODEL</span>
+              </div>
+              <p className="guide-note-inline">
+                Native xLights 3D <code>.xmodel</code> using compressed <code>(node, row, col, layer)</code> voxel
+                coordinates with proportional X/Y/Z scaling. Every physical LED <code>1..N</code> keeps its exact
+                controller channel order.
+              </p>
+
+              <div className="param-grid">
+                <label className="field wide">
+                  <span>Model Name</span>
+                  <input
+                    type="text"
+                    value={xlName}
+                    onChange={(e) => setXlName(e.target.value)}
+                  />
+                </label>
+                <label className="field">
+                  <span>3D Grid Height</span>
+                  <select
+                    value={xlHeight}
+                    onChange={(e) => setXlHeight(Number(e.target.value) as 60 | 100 | 150)}
+                  >
+                    <option value={60}>60 voxels (~1.4&quot;)</option>
+                    <option value={100}>100 voxels (~0.8&quot;)</option>
+                    <option value={150}>150 voxels (~0.5&quot;)</option>
+                  </select>
+                </label>
+                <label className="field">
+                  <span>String Type</span>
+                  <select
+                    value={xlStringType}
+                    onChange={(e) =>
+                      setXlStringType(e.target.value as NonNullable<XLightsExportOptions['stringType']>)
+                    }
+                  >
+                    <option value="RGB Nodes">RGB Nodes</option>
+                    <option value="GRB Nodes">GRB Nodes</option>
+                    <option value="BRG Nodes">BRG Nodes</option>
+                    <option value="RBG Nodes">RBG Nodes</option>
+                  </select>
+                </label>
+              </div>
+
+              <div className="map-steps">
+                <div className="guide-label">IMPORT INTO XLIGHTS</div>
+                <ol className="guide-list">
+                  <li>
+                    Download <code>.xmodel</code> below.
+                  </li>
+                  <li>
+                    In xLights, open the <strong>Layout</strong> tab and toggle <strong>3D</strong> mode on.
+                  </li>
+                  <li>
+                    Click the <strong>Import</strong> icon (or drag a Custom model → Import) and select your{' '}
+                    <code>.xmodel</code> file.
+                  </li>
+                  <li>
+                    Assign your controller / WLED DDP output and drop any 3D effect (Bars, Spirals, Garlands, Shaders)
+                    onto the tree.
+                  </li>
+                </ol>
+              </div>
+
+              <button
+                className="run-btn full-btn"
+                disabled={!result || !result.ok}
+                onClick={handleDownload}
+              >
+                <Download size={14} />
+                <span>Download .xmodel</span>
+              </button>
+            </>
+          ) : target === 'moonlight' ? (
             <>
               <div className="tab-card-head">
                 <span className="guide-label">MOONMODULES / MOONLIGHT 3D</span>
@@ -390,6 +486,12 @@ export function SequencesTab() {
                 FastLED 3D (.ino)
               </button>
               <button
+                className={`guide-tab ${target === 'xlights' ? 'active' : ''}`}
+                onClick={() => setTarget('xlights')}
+              >
+                xLights 3D (.xmodel)
+              </button>
+              <button
                 className={`guide-tab ${target === 'moonlight' ? 'active' : ''}`}
                 onClick={() => setTarget('moonlight')}
               >
@@ -437,13 +539,18 @@ export function SequencesTab() {
                 title={
                   target === 'fastled'
                     ? 'Download tree_show_3d.ino'
-                    : target === 'moonlight'
-                      ? 'Download TreeMap3DLayout.h'
-                      : target === 'wled_ddp'
-                        ? 'Download wled_show_3d.py'
-                        : 'Download WLED ledmap.json'
+                    : target === 'xlights'
+                      ? 'Download xLights 3D .xmodel'
+                      : target === 'moonlight'
+                        ? 'Download TreeMap3DLayout.h'
+                        : target === 'wled_ddp'
+                          ? 'Download wled_show_3d.py'
+                          : 'Download WLED ledmap.json'
                 }
-                disabled={(target === 'wled_2d_map' || target === 'moonlight') && (!result || !result.ok)}
+                disabled={
+                  (target === 'wled_2d_map' || target === 'moonlight' || target === 'xlights') &&
+                  (!result || !result.ok)
+                }
                 onClick={handleDownload}
               >
                 <Download size={14} />
@@ -451,7 +558,9 @@ export function SequencesTab() {
             </div>
           </div>
 
-          {target !== 'wled_2d_map' && target !== 'moonlight' && <div className="guide-note">{targetHint}</div>}
+          {target !== 'wled_2d_map' && target !== 'moonlight' && target !== 'xlights' && (
+            <div className="guide-note">{targetHint}</div>
+          )}
 
           <pre className="guide-code full">
             <code>{code}</code>

@@ -1,6 +1,6 @@
 # TreeMap 3D (Christmas Lights 3D LED Mapper)
 
-Reconstruct the true 3D `(x, y, z)` coordinates of every LED on a randomly draped Christmas tree string from 3 to 4 ordinary phone videos, preview 3D light shows live, and export ready-to-run code for **Arduino / ESP32 (FastLED)** and **WLED**.
+Reconstruct the true 3D `(x, y, z)` coordinates of every LED on a randomly draped Christmas tree string from 3 to 4 ordinary phone videos, preview 3D light shows live, and export ready-to-run models and code for **xLights**, **Arduino / ESP32 (FastLED)**, **MoonModules / MoonLight**, and **WLED**.
 
 **Live App:** [https://jvanderberg.github.io/christmaslights/](https://jvanderberg.github.io/christmaslights/) (includes a built-in **Try Demo Clips** button with 4 lightweight real-tree videos so you can test the full 2D-to-3D pipeline immediately).
 
@@ -12,7 +12,9 @@ Everything runs locally in your browser (hardware video decoding, 2D detection, 
 2. **Record 3 to 4 angles:** Film one full Green-to-Blue sweep from 3 or 4 different locations around the tree. Any phone camera, frame rate (15 to 240 fps, VFR), and focal length works, with no markers required.
 3. **Extract 2D & solve 3D:** Drop the clips into the **Mapper** tab and click **Map 3D**. The app locks onto each bulb in 2D, solves camera poses and focal lengths via structure-from-motion and Schur-complement bundle adjustment, and fills occluded bulbs using single-view ray projection and wire continuity.
 4. **Preview & export:** Preview 9 real-time 3D light shows in the viewport, then open the **Sequences** tab to download:
+   - Native **xLights 3D** custom model (`.xmodel`) with isotropic 3D voxel coordinates
    - Standalone **Arduino / ESP32 FastLED** sketch + `led_coords.h`
+   - **MoonModules / MoonLight** native 3D layout header (`TreeMap3DLayout.h`)
    - **WLED Live 3D DDP** Python streamer (full 3D volumetric effects over Wi-Fi)
    - Official **WLED 2D** cylindrical `ledmap.json`
    - Raw **3D JSON** coordinates

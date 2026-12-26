@@ -1,6 +1,7 @@
 import { useRef, useState } from 'react';
 import {
   AlertTriangle,
+  Box,
   Braces,
   Check,
   Cpu,
@@ -21,6 +22,7 @@ import {
   buildArduinoHeader,
   buildRawJson,
   buildWled2DCylindricalLedmap,
+  buildXLights3DModel,
   downloadTextFile,
 } from '../lib/exporters';
 import { Tooltip } from './Tooltip';
@@ -415,6 +417,20 @@ export function Sidebar({
           <div className="export-bar">
             <button
               className="export-btn"
+              title="Download native xLights 3D custom model (.xmodel)"
+              onClick={() =>
+                downloadTextFile(
+                  'treemap_3d.xmodel',
+                  buildXLights3DModel(result, { floorCutoff }),
+                  'application/xml',
+                )
+              }
+            >
+              <Box size={14} />
+              <span>xLights</span>
+            </button>
+            <button
+              className="export-btn"
               title="Download official WLED 2D cylindrical ledmap.json"
               onClick={() =>
                 downloadTextFile('ledmap.json', buildWled2DCylindricalLedmap(result, floorCutoff))
@@ -429,7 +445,7 @@ export function Sidebar({
               onClick={() => downloadTextFile('led_coords.h', buildArduinoHeader(result), 'text/plain')}
             >
               <FileCode2 size={14} />
-              <span>.h</span>
+              <span>FastLED .h</span>
             </button>
             <button
               className="export-btn"

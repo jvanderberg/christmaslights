@@ -219,3 +219,182 @@ export function buildRawJson(result: SolveResult): string {
   };
   return JSON.stringify(payload, null, 2);
 }
+
+export interface XLightsExportOptions {
+  modelName?: string;
+  gridHeight?: number;
+  stringType?: 'RGB Nodes' | 'GRB Nodes' | 'BRG Nodes' | 'RBG Nodes' | 'GBR Nodes' | 'BGR Nodes';
+  floorCutoff?: number;
+}
+
+function escapeXmlAttr(s: string): string {
+  return s
+    .replace(/&/g, '&amp;')
+    .replace(/"/g, '&quot;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;');
+}
+
+function compressNodeRanges(oneBasedIds: number[]): string {
+  if (oneBasedIds.length === 0) return '';
+  const sorted = [...oneBasedIds].sort((a, b) => a - b);
+  const parts: string[] = [];
+  let start = sorted[0]!;
+  let prev = start;
+  for (let i = 1; i < sorted.length; i++) {
+    const cur = sorted[i]!;
+    if (cur === prev + 1) {
+      prev = cur;
+    } else {
+      parts.push(start === prev ? `${start}` : `${start}-${prev}`);
+      start = cur;
+      prev = cur;
+    }
+  }
+  parts.push(start === prev ? `${start}` : `${start}-${prev}`);
+  return parts.join(',');
+}
+
+/**
+ * Official xLights 3D Custom Model (.xmodel XML).
+ *
+ * Uses xLights' native `CustomModelCompressed` format (`node,row,col,layer;...`)
+ * matching `CustomModel::InitCustomMatrix` and `XmlSerialize::ParseCompressed`:
+ *   - node  : 1-based physical pixel index (1..num_leds)
+ *   - col   : 0..width-1  (left -> right,  screenX = col - centerCol)
+ *   - row   : 0..height-1 (top  -> bottom, screenY = centerRow - row)
+ *   - layer : 0..depth-1  (front -> back,  screenZ = centerLayer - layer)
+ *
+ * Uses uniform isotropic voxel scaling across X, Y, Z so the 3D tree aspect ratio
+ * is preserved faithfully, with nearest-open-voxel collision resolution so every
+ * physical LED appears once at its true 3D position.
+ */
+export function buildXLights3DModel(
+  result: SolveResult,
+  opts: XLightsExportOptions = {},
+): string {
+  const modelName = (opts.modelName?.trim() || 'TreeMap 3D').slice(0, 80);
+  const targetHeight = Math.max(20, Math.min(200, Math.round(opts.gridHeight ?? 100)));
+  const stringType = opts.stringType ?? 'RGB Nodes';
+  const floorCutoff = opts.floorCutoff ?? -1.05;
+
+  const leds = result.leds;
+  if (leds.length === 0) {
+    return `<?xml version="1.0" encoding="UTF-8"?>\n<custommodel name="${escapeXmlAttr(modelName)}" parm1="1" parm2="1" CustomWidth="1" CustomHeight="1" Depth="1" StringType="${stringType}" CustomModelCompressed="" />\n`;
+  }
+
+  let minX = Infinity;
+  let maxX = -Infinity;
+  let minY = Infinity;
+  let maxY = -Infinity;
+  let minZ = Infinity;
+  let maxZ = -Infinity;
+  for (const l of leds) {
+    if (l.x < minX) minX = l.x;
+    if (l.x > maxX) maxX = l.x;
+    if (l.y < minY) minY = l.y;
+    if (l.y > maxY) maxY = l.y;
+    if (l.z < minZ) minZ = l.z;
+    if (l.z > maxZ) maxZ = l.z;
+  }
+
+  const spanX = Math.max(maxX - minX, 1e-4);
+  const spanY = Math.max(maxY - minY, 1e-4);
+  const spanZ = Math.max(maxZ - minZ, 1e-4);
+
+  // Isotropic scale anchored to targetHeight along Z (vertical height)
+  const scale = (targetHeight - 1) / spanZ;
+  const gridHeight = targetHeight;
+  const gridWidth = Math.max(2, Math.min(200, Math.round(spanX * scale) + 1));
+  const gridDepth = Math.max(2, Math.min(200, Math.round(spanY * scale) + 1));
+
+  const occupied = new Set<number>();
+  const keyOf = (l: number, r: number, c: number) => (l * gridHeight + r) * gridWidth + c;
+
+  const tuples: string[] = [];
+  const canopyNodes: number[] = [];
+
+  for (const led of leds) {
+    const col0 = Math.max(0, Math.min(gridWidth - 1, Math.round((led.x - minX) * scale)));
+    // xLights row 0 = TOP (+screenY), row height-1 = BOTTOM (-screenY)
+    const row0 = Math.max(0, Math.min(gridHeight - 1, Math.round((maxZ - led.z) * scale)));
+    // xLights layer 0 = FRONT (+screenZ, toward Cam 0 = minY), layer depth-1 = BACK (-screenZ = maxY)
+    const layer0 = Math.max(0, Math.min(gridDepth - 1, Math.round((led.y - minY) * scale)));
+
+    let bestL = layer0;
+    let bestR = row0;
+    let bestC = col0;
+
+    if (occupied.has(keyOf(bestL, bestR, bestC))) {
+      let found = false;
+      for (let rad = 1; rad <= 12 && !found; rad++) {
+        let bestDist2 = Infinity;
+        for (let dl = -rad; dl <= rad; dl++) {
+          const ll = layer0 + dl;
+          if (ll < 0 || ll >= gridDepth) continue;
+          for (let dr = -rad; dr <= rad; dr++) {
+            const rr = row0 + dr;
+            if (rr < 0 || rr >= gridHeight) continue;
+            for (let dc = -rad; dc <= rad; dc++) {
+              if (Math.abs(dl) !== rad && Math.abs(dr) !== rad && Math.abs(dc) !== rad) continue;
+              const cc = col0 + dc;
+              if (cc < 0 || cc >= gridWidth) continue;
+              if (!occupied.has(keyOf(ll, rr, cc))) {
+                const d2 = dl * dl + dr * dr + dc * dc;
+                if (d2 < bestDist2) {
+                  bestDist2 = d2;
+                  bestL = ll;
+                  bestR = rr;
+                  bestC = cc;
+                  found = true;
+                }
+              }
+            }
+          }
+        }
+      }
+    }
+
+    occupied.add(keyOf(bestL, bestR, bestC));
+    const nodeNum = led.i + 1; // 1-based node index in xLights
+    tuples.push(`${nodeNum},${bestR},${bestC},${bestL}`);
+    if (led.z >= floorCutoff) {
+      canopyNodes.push(nodeNum);
+    }
+  }
+
+  const compressed = tuples.join(';');
+  const includeCanopySubmodel = canopyNodes.length > 0 && canopyNodes.length < leds.length;
+  const attrs = [
+    `name="${escapeXmlAttr(modelName)}"`,
+    `parm1="${gridWidth}"`,
+    `parm2="${gridHeight}"`,
+    `CustomWidth="${gridWidth}"`,
+    `CustomHeight="${gridHeight}"`,
+    `Depth="${gridDepth}"`,
+    `StringType="${stringType}"`,
+    `Transparency="0"`,
+    `PixelSize="2"`,
+    `ModelBrightness=""`,
+    `Antialias="1"`,
+    `StrandNames=""`,
+    `NodeNames=""`,
+    `LayoutGroup="Default"`,
+    `CustomModelCompressed="${compressed}"`,
+    `SourceVersion="2024.19"`,
+  ].join(' ');
+
+  const comment = `<!-- Generated by TreeMap 3D: ${leds.length} LEDs (${gridWidth}x${gridHeight}x${gridDepth} 3D grid, ${result.reproj_median_px.toFixed(2)}px median reproj) -->`;
+  if (includeCanopySubmodel) {
+    const ranges = compressNodeRanges(canopyNodes);
+    return [
+      '<?xml version="1.0" encoding="UTF-8"?>',
+      comment,
+      `<custommodel ${attrs}>`,
+      `  <subModel name="Canopy" layout="horizontal" type="ranges" line0="${ranges}"/>`,
+      '</custommodel>',
+      '',
+    ].join('\n');
+  }
+  return ['<?xml version="1.0" encoding="UTF-8"?>', comment, `<custommodel ${attrs}/>`, ''].join('\n');
+}

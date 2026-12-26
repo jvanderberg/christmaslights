@@ -7,7 +7,7 @@
     "build:wasm": "RUSTFLAGS='-C target-feature=+simd128' wasm-pack build wasm --target web --out-dir ../src/wasm --release",
     "dev": "vite",
     "build": "tsc --noEmit && vite build",
-    "test:sync": "node --test src/lib/syncRefinement.test.ts",
+    "test:sync": "node --test src/lib/syncRefinement.test.ts src/lib/exporters.test.ts",
     "preview": "vite preview"
   },
   "dependencies": {
