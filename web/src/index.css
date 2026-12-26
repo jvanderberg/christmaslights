@@ -1798,8 +1798,20 @@ body,
   background: #06070a;
 }
 
+.intro-video-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  margin-top: -4px;
+}
+
+.intro-video-bar .demo-pill-btn {
+  margin-top: 0;
+  flex-shrink: 0;
+}
+
 .intro-video-credit {
-  margin-top: -8px;
   font-size: 10.5px;
   color: var(--muted);
   text-align: right;
@@ -1880,15 +1892,9 @@ body,
 .intro-footer {
   display: flex;
   align-items: center;
-  justify-content: space-between;
+  justify-content: flex-end;
   gap: 8px;
   padding-top: 4px;
-}
-
-.intro-footer-right {
-  display: flex;
-  align-items: center;
-  gap: 8px;
 }
 
 .empty-queue-stack {

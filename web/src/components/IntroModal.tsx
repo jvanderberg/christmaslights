@@ -49,8 +49,14 @@ export function IntroModal({ open, onClose, onJumpTab, onLoadDemo }: IntroModalP
               preload="metadata"
             />
           </div>
-          <div className="intro-video-credit">
-            Music: &ldquo;Mesmerizing Galaxy&rdquo; by Kevin MacLeod (incompetech.com), CC BY 4.0
+          <div className="intro-video-bar">
+            <button className="demo-pill-btn" onClick={onLoadDemo}>
+              <Film size={13} />
+              <span>Try the Demo</span>
+            </button>
+            <div className="intro-video-credit">
+              Music: &ldquo;Mesmerizing Galaxy&rdquo; by Kevin MacLeod (incompetech.com), CC BY 4.0
+            </div>
           </div>
 
           <p className="intro-lead">
@@ -109,24 +115,18 @@ export function IntroModal({ open, onClose, onJumpTab, onLoadDemo }: IntroModalP
           </div>
 
           <div className="intro-footer">
-            <button className="demo-pill-btn" onClick={onLoadDemo}>
-              <Film size={13} />
-              <span>Try the Demo</span>
+            <button
+              className="mini-text-btn"
+              onClick={() => {
+                onClose();
+                onJumpTab('calibration');
+              }}
+            >
+              Open Calibration
             </button>
-            <div className="intro-footer-right">
-              <button
-                className="mini-text-btn"
-                onClick={() => {
-                  onClose();
-                  onJumpTab('calibration');
-                }}
-              >
-                Open Calibration
-              </button>
-              <button className="run-btn" onClick={onClose}>
-                Start
-              </button>
-            </div>
+            <button className="run-btn" onClick={onClose}>
+              Start
+            </button>
           </div>
         </div>
       </div>
