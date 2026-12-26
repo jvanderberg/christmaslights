@@ -89,6 +89,27 @@ export function App() {
       } else if (msg.type === 'video_points') {
         store.appendVideoPoints(msg.id, msg.points, msg.foundCount, msg.weakCount);
       } else if (msg.type === 'video_update') {
+        let cleanedLive:
+          | { livePoints: [number, number, number, 0 | 1 | 2][]; foundCount: number; weakCount: number }
+          | undefined;
+        if (msg.detections) {
+          const dets = msg.detections;
+          const dw = Math.max(1, dets.width);
+          const dh = Math.max(1, dets.height);
+          const pts: [number, number, number, 0 | 1 | 2][] = [];
+          let sc = 0;
+          let wc = 0;
+          for (const d of dets.detections) {
+            if (d.valid) {
+              pts.push([d.led, Math.round((d.u / dw) * 10000) / 10000, Math.round((d.v / dh) * 10000) / 10000, 2]);
+              sc++;
+            } else if (d.peak >= 10 && d.snr >= 1.7 && d.spread <= 10) {
+              pts.push([d.led, Math.round((d.u / dw) * 10000) / 10000, Math.round((d.v / dh) * 10000) / 10000, 1]);
+              wc++;
+            }
+          }
+          cleanedLive = { livePoints: pts, foundCount: sc, weakCount: wc };
+        }
         store.updateVideo(msg.id, {
           status: msg.status,
           progress: msg.progress,
@@ -98,6 +119,7 @@ export function App() {
           ...(msg.warnings !== undefined ? { warnings: msg.warnings } : {}),
           ...(msg.error !== undefined ? { error: msg.error } : {}),
           ...(msg.detections !== undefined ? { detections: msg.detections } : {}),
+          ...(cleanedLive ?? {}),
         });
       } else if (msg.type === 'provisional') {
         if (msg.result.ok) {

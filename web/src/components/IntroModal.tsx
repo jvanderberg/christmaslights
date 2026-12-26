@@ -20,13 +20,17 @@ export function IntroModal({ open, onClose, onJumpTab }: IntroModalProps) {
 
   if (!open) return null;
 
+  const baseUrl = import.meta.env.BASE_URL;
+  const videoUrl = `${baseUrl}how-it-works.mp4`;
+  const posterUrl = `${baseUrl}how-it-works-poster.jpg`;
+
   return (
     <div className="guide-backdrop" onClick={onClose}>
       <div className="intro-modal" onClick={(e) => e.stopPropagation()}>
         <div className="guide-header">
           <div className="brand">
             <span className="brand-dot" />
-            <span className="guide-title">TreeMap 3D — How It Works</span>
+            <span className="guide-title">TreeMap 3D: How It Works</span>
           </div>
           <button className="icon-btn" title="Close" onClick={onClose}>
             <X size={15} />
@@ -34,10 +38,21 @@ export function IntroModal({ open, onClose, onJumpTab }: IntroModalProps) {
         </div>
 
         <div className="intro-body">
+          <div className="intro-video-wrap">
+            <video
+              className="intro-video"
+              src={videoUrl}
+              poster={posterUrl}
+              controls
+              playsInline
+              preload="metadata"
+            />
+          </div>
+
           <p className="intro-lead">
             Reconstruct the true 3D <code>(x, y, z)</code> position of every LED on a randomly draped string from
-            ordinary phone videos. All video decoding and 3D bundle adjustment run locally in your browser via WebCodecs
-            + Rust/WASM — zero uploads.
+            ordinary phone videos. All video decoding and 3D reconstruction run locally in your browser with zero
+            uploads.
           </p>
 
           <div className="intro-steps">
@@ -55,10 +70,10 @@ export function IntroModal({ open, onClose, onJumpTab }: IntroModalProps) {
             <div className="intro-step">
               <span className="step-num">2</span>
               <div className="step-copy">
-                <div className="step-title">Film 3–4 stationary angles</div>
+                <div className="step-title">Record from 3 to 4 locations around the tree</div>
                 <div className="step-desc">
-                  Prop or tripod a phone roughly 90° apart around the tree and record one full Green-to-Blue sweep per
-                  angle. Any frame rate (15–240 fps, VFR) works; tough room lighting and occluded bulbs are handled
+                  Record one full Green-to-Blue sweep from 3 or 4 different angles around the tree. Any phone camera
+                  and frame rate (15 to 240 fps, VFR) works; tough room lighting and occluded bulbs are handled
                   automatically.
                 </div>
               </div>

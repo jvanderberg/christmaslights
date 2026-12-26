@@ -1,5 +1,10 @@
-use tree_mapper_wasm::synth::{random_sim_config, run_synthetic_benchmark, CameraSpec, DrapeStyle, EvalMetrics, SimConfig};
-use tree_mapper_wasm::types::PatternMode;
+use tree_mapper_wasm::extract::ViewExtractorCore;
+use tree_mapper_wasm::solve::solve_multiview_3d;
+use tree_mapper_wasm::synth::{
+    generate_ground_truth, random_sim_config, render_and_extract_view, run_synthetic_benchmark,
+    CameraSpec, DrapeStyle, EvalMetrics, SimConfig,
+};
+use tree_mapper_wasm::types::{ExtractConfig, PatternMode, SolveConfig, ViewDetections};
 
 fn print_report(name: &str, m: &EvalMetrics) {
     println!(
@@ -558,4 +563,204 @@ fn synth_15_ab_tripod_vs_handheld_matrix() {
         assert!(t.2 < 1.0, "Tripod {} 3D err too high: {:.2}%", b.name, t.2);
         assert!(h.2 < 1.8, "Handheld {} 3D err too high: {:.2}%", b.name, h.2);
     }
+}
+
+/// Regression test for IMG_6359-style repeated calibration cycle:
+/// When a recording continues past the blue end flash into a second, *brighter* green flash,
+/// sync lock must still lock onto the true start green flash to exact single-frame precision
+/// (zero +1 LED slip on t_sweep_start / t_step).
+#[test]
+fn synth_16_repeated_flash_sync_precision() {
+    let fps = 24.0;
+    let dt = 1.0 / fps;
+    let num_leds = 500usize;
+    let nominal_step_s = 0.12029;
+    let true_g_start = 2.835;
+    let true_g_end = 3.3575; // half-second green flash ending between frame 80 (3.3367) and 81 (3.3783)
+    let true_sweep_start = true_g_end + 0.515;
+    let true_sweep_end = true_sweep_start + (num_leds as f64) * nominal_step_s;
+    let true_b_start = true_sweep_end + 0.515;
+    let true_b_end = true_b_start + 1.0;
+    // A second, BRIGHTER green flash 3.5s after blue end (mimicking IMG_6359 at t=69s!)
+    let repeat_g_start = true_b_end + 3.5;
+    let repeat_g_end = repeat_g_start + 1.0;
+    let total_dur = repeat_g_end + 2.0;
+    let n_frames = (total_dur * fps).ceil() as usize;
+
+    let mut ts = Vec::with_capacity(n_frames);
+    let mut r = Vec::with_capacity(n_frames);
+    let mut g = Vec::with_capacity(n_frames);
+    let mut b = Vec::with_capacity(n_frames);
+    let mut g_hi = Vec::with_capacity(n_frames);
+    let mut b_hi = Vec::with_capacity(n_frames);
+
+    for i in 0..n_frames {
+        let t = i as f64 * dt;
+        ts.push(t);
+        let rv = 140.0;
+        let mut gv = 132.0;
+        let mut bv = 110.0;
+        let mut ghi = 0.0;
+        let mut bhi = 0.0;
+        if t >= true_g_start && t <= true_g_end {
+            gv += 8.0; // real start flash (dimmer)
+            ghi = 2.5;
+        } else if t >= true_b_start && t <= true_b_end {
+            bv += 28.0;
+            bhi = 10.0;
+        } else if t >= repeat_g_start && t <= repeat_g_end {
+            gv += 13.0; // repeat flash at end of clip (brighter!)
+            ghi = 5.0;
+        }
+        r.push(rv);
+        g.push(gv);
+        b.push(bv);
+        g_hi.push(ghi);
+        b_hi.push(bhi);
+    }
+
+    let cfg = ExtractConfig {
+        name: "repeat_flash_cam".into(),
+        width: 360,
+        height: 640,
+        num_leds,
+        pattern: PatternMode::SequentialWhite,
+        nominal_step_ms: 120.3,
+    };
+    let mut core = ViewExtractorCore::new(cfg);
+    core.set_sync_series(&ts, &r, &g, &b, &g_hi, &b_hi);
+    let sync = core.finalize_sync();
+    assert!(sync.ok, "sync failed: {:?}", sync.error);
+    assert_eq!(sync.sync_mode, "green_blue");
+
+    let start_err_ms = (sync.t_sweep_start - true_sweep_start).abs() * 1000.0;
+    let end_err_ms = (sync.t_sweep_end - true_sweep_end).abs() * 1000.0;
+    let step_err_ms = (sync.t_step - nominal_step_s).abs() * 1000.0;
+    println!(
+        "[16_repeat_flash] start_err={:.1}ms end_err={:.1}ms step={:.3}ms (err={:.3}ms)",
+        start_err_ms,
+        end_err_ms,
+        sync.t_step * 1000.0,
+        step_err_ms
+    );
+    assert!(
+        start_err_ms < 30.0,
+        "t_sweep_start drifted by {:.1}ms (must be < 1 frame = 30ms)",
+        start_err_ms
+    );
+    assert!(
+        end_err_ms < 30.0,
+        "t_sweep_end drifted by {:.1}ms (must be < 1 frame = 30ms)",
+        end_err_ms
+    );
+    assert!(
+        step_err_ms < 0.08,
+        "t_step drifted by {:.3}ms (expected {:.3}ms)",
+        step_err_ms,
+        nominal_step_s * 1000.0
+    );
+}
+
+/// Regression test for browser 360x640 WASM safety:
+/// 1) Valid detections with spread in (7.0, 10.0] must never panic with key-not-found (`unreachable`).
+/// 2) Mid-sweep truncated provisional snapshots (20%, 42%, 65%, 86%, 100%) across 1..4 views must never panic.
+/// 3) Cross-view t_step timing mismatch (>0.15%) must emit a diagnostic warning.
+#[test]
+fn synth_17_high_spread_and_provisional_safety() {
+    let cfg = SimConfig {
+        seed: 1717,
+        width: 360,
+        height: 640,
+        num_real_leds: 180,
+        sweep_num_leds: 180,
+        contrast: 0.70,
+        tree_density: 0.60,
+        floor_reflectivity: 0.30,
+        shake_px: 1.2,
+        ..SimConfig::default()
+    };
+    let gt = generate_ground_truth(&cfg);
+    let mut views: Vec<ViewDetections> = (0..cfg.cameras.len())
+        .map(|ci| render_and_extract_view(&gt, &cfg, ci, None::<fn(usize, f64, &[u8])>))
+        .collect();
+
+    // Inject high-spread valid detections (8.5..9.8 px, above 360x640 max_relaxed_spread=7.0)
+    for v in &mut views {
+        for (i, d) in v.detections.iter_mut().enumerate() {
+            if d.valid && i % 4 == 0 {
+                d.spread = 9.4;
+            }
+        }
+    }
+
+    // Exercise every mid-sweep provisional snapshot across 1..4 views
+    for c in 0..views.len() {
+        for &frac in &[0.20, 0.42, 0.65, 0.86, 1.0] {
+            let mut snap = views[..=c].to_vec();
+            let cutoff = ((cfg.sweep_num_leds as f64) * frac) as usize;
+            for d in snap[c].detections.iter_mut().skip(cutoff) {
+                d.valid = false;
+                d.peak = 0.0;
+                d.snr = 0.0;
+                d.spread = 99.0;
+            }
+            let r = solve_multiview_3d(
+                &snap,
+                &SolveConfig {
+                    auto_trim: false,
+                    override_num_leds: None,
+                },
+            );
+            assert!(r.ok, "provisional solve failed at cam={} frac={}", c, frac);
+        }
+    }
+
+    let full = solve_multiview_3d(&views, &SolveConfig::default());
+    assert!(full.ok);
+    assert_eq!(full.fallback_tier, "full_sfm");
+    assert!(
+        !full.warnings.iter().any(|w| w.contains("Timing mismatch")),
+        "unexpected timing warning on aligned views: {:?}",
+        full.warnings
+    );
+
+    // Now simulate a 1-LED timing slip on view 2 (120.04ms vs 120.29ms = 0.21% skew)
+    let mut skewed = views.clone();
+    skewed[2].t_step *= 0.9979;
+    let r_skew = solve_multiview_3d(&skewed, &SolveConfig::default());
+    assert!(
+        r_skew.warnings.iter().any(|w| w.contains("Timing mismatch")),
+        "expected Timing mismatch warning when view 2 t_step is skewed by 0.21%, got: {:?}",
+        r_skew.warnings
+    );
+}
+
+/// Regression test for glossy-floor multi-LED reflection spikes & single-view ray envelope:
+/// Verifies that glossy floor reflections on a dense tree with floor lead-in wire stay tightly
+/// bounded (no 4-5 inch upper-right single-view protrusions, no floor reflection teleportation).
+#[test]
+fn synth_18_floor_reflections_and_ray_envelope() {
+    let cfg = SimConfig {
+        seed: 1818,
+        width: 360,
+        height: 640,
+        num_real_leds: 220,
+        sweep_num_leds: 220,
+        contrast: 0.45,
+        wall_brightness: 0.65,
+        window_brightness: 0.95,
+        tree_density: 0.72,
+        floor_reflectivity: 0.50, // heavy glossy hardwood floor reflections
+        wall_reflectivity: 0.20,
+        shake_px: 1.4,
+        floor_lead_in: true,
+        ..SimConfig::default()
+    };
+    let (_gt, res, m) = run_synthetic_benchmark(&cfg);
+    print_report("18_glossy_floor_ray_env", &m);
+    assert!(res.ok);
+    assert_eq!(m.tier, "full_sfm");
+    assert!(m.err_3d_median_pct < 1.0, "median 3D err too high: {:.2}%", m.err_3d_median_pct);
+    assert!(m.err_3d_p95_pct < 2.5, "p95 3D err too high: {:.2}%", m.err_3d_p95_pct);
+    assert!(m.err_3d_max_pct < 25.0, "max 3D outlier too large: {:.2}%", m.err_3d_max_pct);
 }

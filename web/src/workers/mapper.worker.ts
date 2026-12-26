@@ -1,6 +1,11 @@
 /// <reference lib="webworker" />
 import * as MP4Box from 'mp4box';
 import initWasm, { WasmViewExtractor, solve_3d_json } from '../wasm/tree_mapper_wasm';
+import {
+  findNearestIdx,
+  findUnrefinedEdgeWindows,
+  planSyncRefinementWindows,
+} from '../lib/syncRefinement';
 import type {
   ExtractConfig,
   LivePoint2D,
@@ -570,75 +575,58 @@ async function processSingleVideo(
     post({ type: 'video_sync_trace', id: item.id, samples: traceBatch });
   }
 
-  // Stage 1B: Refine exact frame-level Green & Blue sync edges (+/-1.2s around coarse peaks)
+  // Stage 1B: Refine exact frame-level Green & Blue sync edges around all candidate peaks
   const sortedPts = [...framePts];
-  const findNearestFiForPts = (targetPts: number): number => {
-    let lo = 0;
-    let hi = Math.max(0, sortedPts.length - 1);
-    while (lo < hi) {
-      const mid = (lo + hi) >> 1;
-      if ((sortedPts[mid] ?? 0) < targetPts) lo = mid + 1;
-      else hi = mid;
+  const findNearestFiForPts = (targetPts: number): number => findNearestIdx(sortedPts, targetPts);
+
+  const exactMask = new Uint8Array(framePts.length);
+  if (coarseStride <= 1) {
+    exactMask.fill(1);
+  } else {
+    for (let i = 0; i < framePts.length; i += coarseStride) {
+      exactMask[i] = 1;
     }
-    if (lo > 0 && Math.abs((sortedPts[lo - 1] ?? 0) - targetPts) < Math.abs((sortedPts[lo] ?? 0) - targetPts)) {
-      return lo - 1;
-    }
-    return lo;
+  }
+
+  const refineInterval = async (tLo: number, tHi: number) => {
+    const fiLo = findNearestFiForPts(tLo);
+    const fiHi = findNearestFiForPts(tHi);
+    const margin = Math.max(12, Math.ceil(approxFps * 0.4));
+    const sLo = Math.max(0, fiLo * frameStride - margin);
+    const sHi = Math.min(track.samples.length - 1, fiHi * frameStride + margin);
+    await decodeSampleRange(item.file, track, sLo, sHi, (ptsSec, frame) => {
+      const fi = findNearestFiForPts(ptsSec);
+      if (fi < fiLo || fi > fiHi || Math.abs((sortedPts[fi] ?? 0) - ptsSec) > 0.015) return;
+      drawRotatedToCanvas(frame, syncCtx, syncW, syncH, track.rotationDeg);
+      const st = measureSyncStats(syncCtx.getImageData(0, 0, syncW, syncH).data);
+      rArr[fi] = st[0];
+      gArr[fi] = st[1];
+      bArr[fi] = st[2];
+      gHiArr[fi] = st[3];
+      bHiArr[fi] = st[4];
+      exactMask[fi] = 1;
+    });
   };
 
   if (coarseStride > 1 && framePts.length >= 20) {
-    const medOf = (arr: number[]) => {
-      const s = [...arr].sort((a, b) => a - b);
-      return s[s.length >> 1] ?? 0;
-    };
-    const rMed = medOf(rArr);
-    const gMed = medOf(gArr);
-    const bMed = medOf(bArr);
-    let gPeakIdx = -1;
-    let gPeakVal = 1.0;
-    let bPeakIdx = -1;
-    let bPeakVal = 1.0;
-    for (let i = 0; i < framePts.length; i++) {
-      const dr = rArr[i]! - rMed;
-      const dg = gArr[i]! - gMed;
-      const db = bArr[i]! - bMed;
-      const gs = dg - Math.max(dr, db);
-      const bs = db - Math.max(dr, dg);
-      if (gs > gPeakVal) {
-        gPeakVal = gs;
-        gPeakIdx = i;
-      }
-      if (bs > bPeakVal) {
-        bPeakVal = bs;
-        bPeakIdx = i;
-      }
-    }
-
-    const refineWindow = async (centerFi: number) => {
-      if (centerFi < 0 || centerFi >= sortedPts.length) return;
-      const tCenter = sortedPts[centerFi] ?? 0;
-      const fiLo = findNearestFiForPts(tCenter - 1.3);
-      const fiHi = findNearestFiForPts(tCenter + 1.3);
-      const margin = Math.max(12, Math.ceil(approxFps * 0.4));
-      const sLo = Math.max(0, fiLo * frameStride - margin);
-      const sHi = Math.min(track.samples.length - 1, fiHi * frameStride + margin);
-      await decodeSampleRange(item.file, track, sLo, sHi, (ptsSec, frame) => {
-        const fi = findNearestFiForPts(ptsSec);
-        if (fi < fiLo || fi > fiHi || Math.abs((sortedPts[fi] ?? 0) - ptsSec) > 0.015) return;
-        drawRotatedToCanvas(frame, syncCtx, syncW, syncH, track.rotationDeg);
-        const st = measureSyncStats(syncCtx.getImageData(0, 0, syncW, syncH).data);
-        rArr[fi] = st[0];
-        gArr[fi] = st[1];
-        bArr[fi] = st[2];
-        gHiArr[fi] = st[3];
-        bHiArr[fi] = st[4];
+    const mergedWins = planSyncRefinementWindows({
+      sortedPts,
+      rArr,
+      gArr,
+      bArr,
+      gHiArr,
+      bHiArr,
+    });
+    for (let wi = 0; wi < mergedWins.length; wi++) {
+      const [tLo, tHi] = mergedWins[wi]!;
+      await refineInterval(tLo, tHi);
+      post({
+        type: 'video_update',
+        id: item.id,
+        status: 'syncing',
+        progress: 0.35 + ((wi + 1) / Math.max(1, mergedWins.length)) * 0.05,
       });
-    };
-
-    await refineWindow(gPeakIdx);
-    post({ type: 'video_update', id: item.id, status: 'syncing', progress: 0.37 });
-    await refineWindow(bPeakIdx);
-    post({ type: 'video_update', id: item.id, status: 'syncing', progress: 0.40 });
+    }
   }
 
   extractor.set_sync_series(
@@ -650,7 +638,34 @@ async function processSingleVideo(
     Float64Array.from(bHiArr),
   );
 
-  const sync: SyncResult = JSON.parse(extractor.finalize_sync()) as SyncResult;
+  let sync: SyncResult = JSON.parse(extractor.finalize_sync()) as SyncResult;
+
+  // Hard invariant: guarantee every frame within +/-0.5s of the locked green_end and blue_start
+  // edges was measured at exact 1-frame resolution (never coarse-smeared), regardless of clip length
+  // or how many repeated flashes appear in the video.
+  if (sync.ok && coarseStride > 1) {
+    const missingEdges = findUnrefinedEdgeWindows(
+      sortedPts,
+      exactMask,
+      sync.green_end_idx,
+      sync.blue_start_idx,
+    );
+    if (missingEdges.length > 0) {
+      for (const [tLo, tHi] of missingEdges) {
+        await refineInterval(tLo, tHi);
+      }
+      extractor.set_sync_series(
+        Float64Array.from(framePts),
+        Float64Array.from(rArr),
+        Float64Array.from(gArr),
+        Float64Array.from(bArr),
+        Float64Array.from(gHiArr),
+        Float64Array.from(bHiArr),
+      );
+      sync = JSON.parse(extractor.finalize_sync()) as SyncResult;
+    }
+  }
+
   if (!sync.ok) {
     extractor.free();
     throw new Error(sync.error ?? `${item.name}: sync flash detection failed.`);

@@ -55,6 +55,7 @@ jobs:
         env:
           VITE_BASE: /christmaslights/
         run: |
+          pnpm run test:sync
           pnpm run build:wasm
           pnpm run build
 

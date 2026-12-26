@@ -208,9 +208,9 @@ export function TreeViewport() {
     const wireGeo = new THREE.BufferGeometry();
     wireGeo.setAttribute('position', new THREE.BufferAttribute(pos.slice(), 3));
     const wireMat = new THREE.LineBasicMaterial({
-      color: 0xffffff,
+      color: 0xdbeafe,
       transparent: true,
-      opacity: 0.14,
+      opacity: 0.42,
     });
     const wire = new THREE.Line(wireGeo, wireMat);
     wire.visible = showWire;

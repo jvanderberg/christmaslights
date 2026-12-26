@@ -22,3 +22,8 @@ web/dist
 web/wasm/target
 web/synth_samples
 web/synth_samples_rgb
+
+# Blender explainer heavy binaries (web-optimized copy lives in web/public/)
+explainer/*.mp4
+explainer/*.blend
+explainer/__pycache__

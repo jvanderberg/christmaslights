@@ -457,7 +457,12 @@ impl ViewExtractorCore {
                         .sync_ts
                         .iter()
                         .enumerate()
-                        .min_by(|a, b| (a.1 - tc).abs().partial_cmp(&(b.1 - tc).abs()).unwrap())
+                        .min_by(|a, b| {
+                            (a.1 - tc)
+                                .abs()
+                                .partial_cmp(&(b.1 - tc).abs())
+                                .unwrap_or(std::cmp::Ordering::Equal)
+                        })
                         .map(|p| p.0)
                         .unwrap_or(0);
                     idxs.push(best_i);
@@ -953,7 +958,7 @@ impl ViewExtractorCore {
         let h = self.cfg.height.max(1) as f64;
         let step_px = self.estimate_step_px();
         let max_reach = |gap: usize| -> f64 {
-            (0.055 * h + (gap as f64) * (step_px * 2.5)).min(0.45 * h)
+            (0.048 * h + (gap as f64).powf(0.85) * (step_px * 2.1)).min(0.28 * h)
         };
 
         let lo = m.saturating_sub(12);
@@ -1003,14 +1008,16 @@ impl ViewExtractorCore {
         let mut chain_bridges_past_m = false;
         let prev_nbrs: Vec<(usize, f64, f64)> = nbrs.iter().copied().filter(|&(j, _, _)| j < m).collect();
         let next_nbrs: Vec<(usize, f64, f64)> = nbrs.iter().copied().filter(|&(j, _, _)| j > m).collect();
-        for &(a, au, av) in prev_nbrs.iter().rev().take(4) {
-            for &(b, bu, bv) in next_nbrs.iter().take(4) {
+        for &(a, au, av) in prev_nbrs.iter().rev().take(5) {
+            for &(b, bu, bv) in next_nbrs.iter().take(5) {
                 let gap_ab = b - a;
                 let dist_ab = ((au - bu).powi(2) + (av - bv).powi(2)).sqrt();
                 if dist_ab <= max_reach(gap_ab) {
                     let da = ((cu - au).powi(2) + (cv - av).powi(2)).sqrt();
                     let db = ((cu - bu).powi(2) + (cv - bv).powi(2)).sqrt();
-                    if da > max_reach(m - a) && db > max_reach(b - m) {
+                    let ra = max_reach(m - a);
+                    let rb = max_reach(b - m);
+                    if da > ra && db > rb {
                         chain_bridges_past_m = true;
                         break;
                     }
@@ -1057,8 +1064,8 @@ impl ViewExtractorCore {
 
     /// Drain detections extracted since the last call as compact [led, u_norm, v_norm, state] tuples
     /// where state: 2 = valid strict, 1 = relaxed candidate, 0 = missed.
-    /// Holds a small 6-LED lookahead (~0.7s) during sequential sweeps so single-LED and 2-LED
-    /// reflection spikes are pruned BEFORE appearing on the live 2D plot.
+    /// Holds a small 10-LED lookahead (~1.2s) during sequential sweeps so single-LED and multi-LED
+    /// floor/window reflection spikes are pruned BEFORE appearing on the live 2D plot.
     pub fn drain_recent_points(&mut self) -> Vec<(usize, f64, f64, u8)> {
         let w = self.cfg.width.max(1) as f64;
         let h = self.cfg.height.max(1) as f64;
@@ -1073,7 +1080,7 @@ impl ViewExtractorCore {
             let ready_end = if self.next_ptr >= self.targets.len() {
                 self.detections.len()
             } else {
-                self.next_ptr.saturating_sub(6).min(self.detections.len())
+                self.next_ptr.saturating_sub(10).min(self.detections.len())
             };
             while self.emitted_up_to < ready_end {
                 let led = self.emitted_up_to;
