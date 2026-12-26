@@ -2,7 +2,7 @@
 
 Reconstruct the true 3D `(x, y, z)` coordinates of every LED on a randomly draped Christmas tree string from 3 to 4 ordinary phone videos, preview 3D light shows live, and export ready-to-run code for **Arduino / ESP32 (FastLED)** and **WLED**.
 
-**Live App:** [https://jvanderberg.github.io/christmaslights/](https://jvanderberg.github.io/christmaslights/)
+**Live App:** [https://jvanderberg.github.io/christmaslights/](https://jvanderberg.github.io/christmaslights/) (includes a built-in **Try Demo Clips** button with 4 lightweight real-tree videos so you can test the full 2D-to-3D pipeline immediately).
 
 Everything runs locally in your browser (hardware video decoding, 2D detection, multi-view triangulation, and bundle adjustment) with zero video uploads.
 

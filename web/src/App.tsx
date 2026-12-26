@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { Aperture, Box, Code2, Columns2, Grid2x2, HelpCircle, Upload } from 'lucide-react';
+import { Aperture, Box, Code2, Columns2, Film, Grid2x2, HelpCircle, Upload } from 'lucide-react';
 import { Sidebar } from './components/Sidebar';
 import { TreeViewport } from './components/TreeViewport';
 import { Maps2DPanel } from './components/Maps2DPanel';
@@ -229,6 +229,56 @@ export function App() {
   const handleRun = useCallback(() => runPipeline(false), [runPipeline]);
   const handleRefresh = useCallback(() => runPipeline(true), [runPipeline]);
 
+  const [loadingDemo, setLoadingDemo] = useState(false);
+
+  const handleLoadDemo = useCallback(async () => {
+    if (loadingDemo) return;
+    const st = useMapperStore.getState();
+    if (st.phase === 'processing' || st.phase === 'solving') return;
+
+    setLoadingDemo(true);
+    closeIntro();
+    st.setActiveTab('mapper');
+    st.setGlobalError(null);
+    st.setPhase('processing', 'Loading 4 demo clips...');
+
+    const demoSpecs = [
+      { file: 'tree_angle_1_front.mp4', label: 'tree_angle_1_front.mp4' },
+      { file: 'tree_angle_2_right.mp4', label: 'tree_angle_2_right.mp4' },
+      { file: 'tree_angle_3_back.mp4', label: 'tree_angle_3_back.mp4' },
+      { file: 'tree_angle_4_left.mp4', label: 'tree_angle_4_left.mp4' },
+    ];
+    const base = import.meta.env.BASE_URL;
+
+    try {
+      const files = await Promise.all(
+        demoSpecs.map(async (spec) => {
+          const resp = await fetch(`${base}demo/${spec.file}`);
+          if (!resp.ok) {
+            throw new Error(`Failed to fetch demo clip ${spec.label} (HTTP ${resp.status})`);
+          }
+          const blob = await resp.blob();
+          return new File([blob], spec.label, { type: 'video/mp4' });
+        }),
+      );
+
+      const store = useMapperStore.getState();
+      store.clearVideos();
+      store.setPattern('sequential_white');
+      store.setNumLeds(500);
+      store.setNominalStepMs(120);
+      store.setAutoTrim(true);
+      store.addVideos(files);
+      setLoadingDemo(false);
+      runPipeline(true);
+    } catch (err) {
+      setLoadingDemo(false);
+      const store = useMapperStore.getState();
+      store.setPhase('error', '');
+      store.setGlobalError(err instanceof Error ? err.message : 'Could not load demo clips.');
+    }
+  }, [loadingDemo, closeIntro, runPipeline]);
+
   const handleImportJson = useCallback((parsed: ViewDetections[] | SolveResult) => {
     const st = useMapperStore.getState();
     st.setGlobalError(null);
@@ -333,6 +383,10 @@ export function App() {
         onRefresh={handleRefresh}
         onCancel={handleCancel}
         onImportJson={handleImportJson}
+        onLoadDemo={() => {
+          void handleLoadDemo();
+        }}
+        loadingDemo={loadingDemo}
       />
 
       <main className="workspace-shell">
@@ -478,6 +532,18 @@ export function App() {
                       <>
                         <Upload size={22} strokeWidth={1.6} />
                         <span>{videos.length > 0 ? 'Click Map 3D' : 'Drop 2–4 calibration videos'}</span>
+                        {videos.length === 0 && (
+                          <button
+                            className="demo-pill-btn"
+                            disabled={loadingDemo}
+                            onClick={() => {
+                              void handleLoadDemo();
+                            }}
+                          >
+                            <Film size={13} />
+                            <span>{loadingDemo ? 'Loading demo clips...' : 'Try Demo Clips'}</span>
+                          </button>
+                        )}
                       </>
                     )}
                   </div>
@@ -493,6 +559,9 @@ export function App() {
         open={showIntro}
         onClose={closeIntro}
         onJumpTab={(tab) => setActiveTab(tab)}
+        onLoadDemo={() => {
+          void handleLoadDemo();
+        }}
       />
     </div>
   );

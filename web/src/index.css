@@ -1880,9 +1880,64 @@ body,
 .intro-footer {
   display: flex;
   align-items: center;
-  justify-content: flex-end;
+  justify-content: space-between;
   gap: 8px;
   padding-top: 4px;
+}
+
+.intro-footer-right {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.empty-queue-stack {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.demo-queue-btn,
+.demo-pill-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 7px;
+  padding: 8px 12px;
+  border-radius: 7px;
+  border: 1px solid #30425f;
+  background: rgba(56, 189, 248, 0.1);
+  color: #bae6fd;
+  font-size: 12px;
+  font-weight: 500;
+  cursor: pointer;
+  pointer-events: auto;
+  transition: background 120ms ease, border-color 120ms ease, color 120ms ease;
+}
+
+.demo-queue-btn {
+  width: 100%;
+}
+
+.demo-pill-btn {
+  margin-top: 6px;
+}
+
+.intro-footer .demo-pill-btn {
+  margin-top: 0;
+}
+
+.demo-queue-btn:hover:not(:disabled),
+.demo-pill-btn:hover:not(:disabled) {
+  background: rgba(56, 189, 248, 0.18);
+  border-color: #38bdf8;
+  color: #f0f9ff;
+}
+
+.demo-queue-btn:disabled,
+.demo-pill-btn:disabled {
+  opacity: 0.55;
+  cursor: default;
 }
 
 @media (max-width: 760px) {

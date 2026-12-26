@@ -7,6 +7,7 @@ import {
   Download,
   FileCode2,
   FileJson,
+  Film,
   Play,
   Plus,
   RotateCw,
@@ -30,6 +31,8 @@ interface SidebarProps {
   onRefresh: () => void;
   onCancel: () => void;
   onImportJson: (views: ViewDetections[] | SolveResult) => void;
+  onLoadDemo: () => void;
+  loadingDemo: boolean;
 }
 
 function formatBytes(n: number): string {
@@ -38,7 +41,14 @@ function formatBytes(n: number): string {
   return `${Math.round(n / 1024)} KB`;
 }
 
-export function Sidebar({ onRun, onRefresh, onCancel, onImportJson }: SidebarProps) {
+export function Sidebar({
+  onRun,
+  onRefresh,
+  onCancel,
+  onImportJson,
+  onLoadDemo,
+  loadingDemo,
+}: SidebarProps) {
   const fileInputRef = useRef<HTMLInputElement | null>(null);
   const jsonInputRef = useRef<HTMLInputElement | null>(null);
   const [showSettings, setShowSettings] = useState(false);
@@ -254,13 +264,25 @@ export function Sidebar({ onRun, onRefresh, onCancel, onImportJson }: SidebarPro
 
         <div className="video-list">
           {videos.length === 0 ? (
-            <button
-              className="empty-queue"
-              onClick={() => fileInputRef.current?.click()}
-            >
-              <Plus size={16} />
-              <span>Add 2–4 videos</span>
-            </button>
+            <div className="empty-queue-stack">
+              <button
+                className="empty-queue"
+                disabled={busy || loadingDemo}
+                onClick={() => fileInputRef.current?.click()}
+              >
+                <Plus size={16} />
+                <span>Add 2–4 videos</span>
+              </button>
+              <button
+                className="demo-queue-btn"
+                disabled={busy || loadingDemo}
+                onClick={onLoadDemo}
+                title="Load 4 real 360p demo clips of a 450-LED tree and run 3D mapping"
+              >
+                <Film size={14} />
+                <span>{loadingDemo ? 'Loading demo clips...' : 'Try Demo Clips (4 angles)'}</span>
+              </button>
+            </div>
           ) : (
             videos.map((v) => (
               <div

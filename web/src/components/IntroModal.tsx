@@ -1,14 +1,15 @@
 import { useEffect } from 'react';
-import { X } from 'lucide-react';
+import { Film, X } from 'lucide-react';
 import type { WorkspaceTab } from '../types';
 
 interface IntroModalProps {
   open: boolean;
   onClose: () => void;
   onJumpTab: (tab: WorkspaceTab) => void;
+  onLoadDemo: () => void;
 }
 
-export function IntroModal({ open, onClose, onJumpTab }: IntroModalProps) {
+export function IntroModal({ open, onClose, onJumpTab, onLoadDemo }: IntroModalProps) {
   useEffect(() => {
     if (!open) return;
     const onKey = (e: KeyboardEvent) => {
@@ -108,18 +109,24 @@ export function IntroModal({ open, onClose, onJumpTab }: IntroModalProps) {
           </div>
 
           <div className="intro-footer">
-            <button
-              className="mini-text-btn"
-              onClick={() => {
-                onClose();
-                onJumpTab('calibration');
-              }}
-            >
-              Open Calibration
+            <button className="demo-pill-btn" onClick={onLoadDemo}>
+              <Film size={13} />
+              <span>Try Demo Clips</span>
             </button>
-            <button className="run-btn" onClick={onClose}>
-              Start
-            </button>
+            <div className="intro-footer-right">
+              <button
+                className="mini-text-btn"
+                onClick={() => {
+                  onClose();
+                  onJumpTab('calibration');
+                }}
+              >
+                Open Calibration
+              </button>
+              <button className="run-btn" onClick={onClose}>
+                Start
+              </button>
+            </div>
           </div>
         </div>
       </div>
