@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { Check, Copy, Download } from 'lucide-react';
+import { Check, Copy, Download, Film } from 'lucide-react';
 import { useMapperStore } from '../store/useMapperStore';
 import { buildCalibrationFastLed, buildCalibrationWledDdp } from '../lib/sequenceCodegen';
 import { downloadTextFile } from '../lib/exporters';
@@ -7,7 +7,12 @@ import type { PatternMode } from '../types';
 
 type CalibTarget = 'fastled' | 'wled_ddp';
 
-export function CalibrationTab() {
+interface CalibrationTabProps {
+  onLoadDemo: () => void;
+  loadingDemo: boolean;
+}
+
+export function CalibrationTab({ onLoadDemo, loadingDemo }: CalibrationTabProps) {
   const pattern = useMapperStore((s) => s.pattern);
   const numLeds = useMapperStore((s) => s.numLeds);
   const nominalStepMs = useMapperStore((s) => s.nominalStepMs);
@@ -45,6 +50,21 @@ export function CalibrationTab() {
 
   return (
     <div className="tab-page">
+      <div className="demo-banner">
+        <div className="demo-banner-copy">
+          <strong>No tree filmed yet?</strong> Try the full 2D-to-3D pipeline right now with 4 real demo clips of a
+          450-LED tree (11 MB, runs locally in your browser).
+        </div>
+        <button
+          className="demo-pill-btn"
+          disabled={busy || loadingDemo}
+          onClick={onLoadDemo}
+        >
+          <Film size={13} />
+          <span>{loadingDemo ? 'Loading demo...' : 'Try the Demo'}</span>
+        </button>
+      </div>
+
       <div className="tab-grid">
         <section className="tab-card">
           <div className="tab-card-head">

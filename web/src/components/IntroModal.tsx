@@ -111,7 +111,7 @@ export function IntroModal({ open, onClose, onJumpTab, onLoadDemo }: IntroModalP
           <div className="intro-footer">
             <button className="demo-pill-btn" onClick={onLoadDemo}>
               <Film size={13} />
-              <span>Try Demo Clips</span>
+              <span>Try the Demo</span>
             </button>
             <div className="intro-footer-right">
               <button

@@ -422,6 +422,19 @@ export function App() {
           </div>
 
           <div className="workspace-tabs-right">
+            {phase !== 'processing' && phase !== 'solving' && (
+              <button
+                className="header-demo-btn"
+                disabled={loadingDemo}
+                title="Load 4 real demo clips and run the 3D mapper"
+                onClick={() => {
+                  void handleLoadDemo();
+                }}
+              >
+                <Film size={13} />
+                <span>{loadingDemo ? 'Loading...' : 'Try the Demo'}</span>
+              </button>
+            )}
             {activeTab === 'mapper' && (videos.length > 0 || result) && (
               <div className="layout-switcher-inline">
                 <button
@@ -461,7 +474,12 @@ export function App() {
         </header>
 
         {activeTab === 'calibration' ? (
-          <CalibrationTab />
+          <CalibrationTab
+            onLoadDemo={() => {
+              void handleLoadDemo();
+            }}
+            loadingDemo={loadingDemo}
+          />
         ) : activeTab === 'sequences' ? (
           <SequencesTab />
         ) : (
@@ -541,7 +559,7 @@ export function App() {
                             }}
                           >
                             <Film size={13} />
-                            <span>{loadingDemo ? 'Loading demo clips...' : 'Try Demo Clips'}</span>
+                            <span>{loadingDemo ? 'Loading demo...' : 'Try the Demo'}</span>
                           </button>
                         )}
                       </>

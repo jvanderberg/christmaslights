@@ -280,7 +280,7 @@ export function Sidebar({
                 title="Load 4 real 360p demo clips of a 450-LED tree and run 3D mapping"
               >
                 <Film size={14} />
-                <span>{loadingDemo ? 'Loading demo clips...' : 'Try Demo Clips (4 angles)'}</span>
+                <span>{loadingDemo ? 'Loading demo...' : 'Try the Demo (4 clips)'}</span>
               </button>
             </div>
           ) : (
