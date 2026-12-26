@@ -1798,6 +1798,13 @@ body,
   background: #06070a;
 }
 
+.intro-video-credit {
+  margin-top: -8px;
+  font-size: 10.5px;
+  color: var(--muted);
+  text-align: right;
+}
+
 .intro-lead {
   margin: 0;
   font-size: 12.5px;

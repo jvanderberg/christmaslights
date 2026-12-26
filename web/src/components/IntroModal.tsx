@@ -48,6 +48,9 @@ export function IntroModal({ open, onClose, onJumpTab }: IntroModalProps) {
               preload="metadata"
             />
           </div>
+          <div className="intro-video-credit">
+            Music: &ldquo;Mesmerizing Galaxy&rdquo; by Kevin MacLeod (incompetech.com), CC BY 4.0
+          </div>
 
           <p className="intro-lead">
             Reconstruct the true 3D <code>(x, y, z)</code> position of every LED on a randomly draped string from

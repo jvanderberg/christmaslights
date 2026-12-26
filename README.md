@@ -54,3 +54,7 @@ pnpm run test:sync
 pio run -e calibrate -t upload   # calibration sweep firmware
 pio run -e show3d -t upload      # 9-scene 3D show using src/led_coords.h
 ```
+
+## Credits
+
+- Explainer video music: *"Mesmerizing Galaxy"* by Kevin MacLeod ([incompetech.com](https://incompetech.com)), licensed under [Creative Commons: By Attribution 4.0](https://creativecommons.org/licenses/by/4.0/).
